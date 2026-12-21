@@ -17,7 +17,7 @@ public sealed class SabnzbdOpenApiHttpClient : ISabnzbdOpenApiHttpClient
     private readonly IConfiguration _config;
     private readonly bool _ownsCachedClient;
 
-    private const string _defaultBaseUrl = "http://localhost:8080";
+    private static readonly Uri _defaultBaseAddress = new("http://localhost:8080");
 
     public SabnzbdOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config) : this(httpClientCache, config, true)
     {
@@ -32,11 +32,11 @@ public sealed class SabnzbdOpenApiHttpClient : ISabnzbdOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(nameof(SabnzbdOpenApiHttpClient), _config.GetString("Sabnzbd:ClientBaseUrl") ?? _defaultBaseUrl, static baseUrl =>
+        return _httpClientCache.Get(nameof(SabnzbdOpenApiHttpClient), _config, static config =>
         {
             return new HttpClientOptions
             {
-                BaseAddress = new Uri(baseUrl, UriKind.Absolute)
+                BaseAddress = config.GetString("Sabnzbd:ClientBaseUrl") is { } url ? new Uri(url, UriKind.Absolute) : _defaultBaseAddress
             };
         }, cancellationToken);
     }

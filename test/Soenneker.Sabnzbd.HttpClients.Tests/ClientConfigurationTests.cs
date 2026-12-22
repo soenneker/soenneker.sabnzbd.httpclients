@@ -1,3 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
+using Soenneker.Sabnzbd.HttpClients.Registrars;
+using Soenneker.Sabnzbd.HttpClients.Abstract;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,6 +11,31 @@ namespace Soenneker.Sabnzbd.HttpClients.Tests;
 
 public sealed class ClientConfigurationTests
 {
+    [Test]
+    public async Task DisposingAScopePreservesTheSharedClient(CancellationToken cancellationToken)
+    {
+        IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(config);
+        services.AddSabnzbdOpenApiHttpClientAsScoped();
+        await using var provider = services.BuildServiceProvider();
+        await using var remaining = provider.CreateAsyncScope();
+        var owner = remaining.ServiceProvider.GetRequiredService<ISabnzbdOpenApiHttpClient>();
+        var client = await owner.Get(cancellationToken);
+        using (var scope = provider.CreateScope())
+        {
+            var other = scope.ServiceProvider.GetRequiredService<ISabnzbdOpenApiHttpClient>();
+            if (!ReferenceEquals(client, await other.Get(cancellationToken)))
+                throw new InvalidOperationException("Expected a shared client across scopes.");
+        }
+
+        if (!ReferenceEquals(client, await owner.Get(cancellationToken)))
+            throw new InvalidOperationException("Scope disposal evicted the shared client.");
+        client.CancelPendingRequests();
+    }
+
     [Test]
     public async Task CachedClientAndNewProviderUseIndependentSettings(CancellationToken cancellationToken)
     {
